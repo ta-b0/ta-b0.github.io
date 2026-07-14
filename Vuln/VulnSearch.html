@@ -1,0 +1,1399 @@
+<!doctype html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>CVE Risk Workbench - CVSS / EPSS / KEV / SSVC</title>
+  <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+  <style>
+    :root {
+      color-scheme: light;
+      --bg: #f7f8fb;
+      --surface: #ffffff;
+      --surface-2: #eef2f7;
+      --text: #172033;
+      --muted: #5c6b82;
+      --border: #d8dee9;
+      --accent: #2563eb;
+      --accent-2: #0f766e;
+      --danger: #b42318;
+      --warning: #b54708;
+      --ok: #047857;
+      --shadow: 0 10px 25px rgba(17, 24, 39, .08);
+      --radius: 8px;
+      --critical: #b42318;
+      --high: #c2410c;
+      --medium: #a16207;
+      --low: #1d4ed8;
+      --none: #475569;
+      --kev: #fee2e2;
+      --epss-hot: #ffe4e6;
+      --epss-warm: #ffedd5;
+      --epss-mid: #fef9c3;
+      --epss-low: #e0f2fe;
+    }
+    [data-theme="dark"] {
+      color-scheme: dark;
+      --bg: #101318;
+      --surface: #171c24;
+      --surface-2: #222936;
+      --text: #edf2f7;
+      --muted: #a9b4c3;
+      --border: #30394a;
+      --accent: #7aa2ff;
+      --accent-2: #5eead4;
+      --danger: #fca5a5;
+      --warning: #fdba74;
+      --ok: #86efac;
+      --shadow: 0 12px 28px rgba(0, 0, 0, .35);
+      --critical: #fca5a5;
+      --high: #fdba74;
+      --medium: #fde68a;
+      --low: #93c5fd;
+      --none: #cbd5e1;
+      --kev: #442222;
+      --epss-hot: #4a1f2a;
+      --epss-warm: #4a2c16;
+      --epss-mid: #3d3513;
+      --epss-low: #163142;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+      line-height: 1.5;
+    }
+    a { color: var(--accent); text-decoration: none; }
+    a:hover { text-decoration: underline; }
+    .app { max-width: 1480px; margin: 0 auto; padding: 20px; }
+    header {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 16px;
+      align-items: end;
+      margin-bottom: 16px;
+    }
+    h1 { margin: 0; font-size: clamp(24px, 3vw, 36px); letter-spacing: 0; line-height: 1.15; }
+    .lead { margin: 8px 0 0; color: var(--muted); max-width: 900px; }
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+    }
+    .input-panel { padding: 16px; }
+    textarea {
+      width: 100%;
+      min-height: 170px;
+      resize: vertical;
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px;
+      color: var(--text);
+      background: var(--surface);
+      font: inherit;
+    }
+    label { font-weight: 600; }
+    .toolbar, .subtoolbar {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+    .toolbar { margin-top: 12px; justify-content: space-between; }
+    .subtoolbar { margin-top: 12px; }
+    button, select, input {
+      font: inherit;
+      color: var(--text);
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      padding: 8px 10px;
+    }
+    button {
+      cursor: pointer;
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      min-height: 38px;
+      font-weight: 600;
+    }
+    button.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    button:disabled { opacity: .55; cursor: not-allowed; }
+    .icon { width: 16px; height: 16px; display: inline-block; }
+    .small { color: var(--muted); font-size: 13px; }
+    .checks {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      align-items: center;
+    }
+    .check {
+      display: inline-flex;
+      gap: 6px;
+      align-items: center;
+      color: var(--muted);
+      font-weight: 500;
+      user-select: none;
+    }
+    .check input { padding: 0; }
+    .stats {
+      display: grid;
+      grid-template-columns: repeat(6, minmax(130px, 1fr));
+      gap: 10px;
+      margin: 16px 0;
+    }
+    .panel {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+    }
+    .stat {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 12px;
+    }
+    .stat span { display: block; color: var(--muted); font-size: 12px; }
+    .stat strong { display: block; font-size: 24px; margin-top: 2px; }
+    .progress-wrap {
+      margin: 14px 0 0;
+      display: none;
+    }
+    .progress-bar {
+      height: 10px;
+      background: var(--surface-2);
+      border-radius: 999px;
+      overflow: hidden;
+      border: 1px solid var(--border);
+    }
+    .progress-bar div {
+      height: 100%;
+      width: 0;
+      background: linear-gradient(90deg, var(--accent), var(--accent-2));
+      transition: width .2s ease;
+    }
+    .status-line { margin-top: 8px; color: var(--muted); font-size: 13px; }
+    .filters {
+      display: grid;
+      grid-template-columns: minmax(220px, 2fr) repeat(5, minmax(120px, 1fr));
+      gap: 10px;
+      padding: 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    .table-panel { overflow: hidden; }
+    .table-wrap { overflow: auto; max-height: 72vh; }
+    table {
+      border-collapse: separate;
+      border-spacing: 0;
+      width: 100%;
+      min-width: 2300px;
+      background: var(--surface);
+    }
+    th, td {
+      padding: 9px 10px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+      text-align: left;
+      font-size: 13px;
+    }
+    th {
+      position: sticky;
+      top: 0;
+      z-index: 2;
+      background: var(--surface-2);
+      color: var(--text);
+      white-space: nowrap;
+      user-select: none;
+    }
+    thead tr:nth-child(2) th { top: 37px; }
+    th.sortable { cursor: pointer; }
+    th.sortable::after { content: " ↕"; color: var(--muted); font-weight: 400; }
+    th.sort-asc::after { content: " ↑"; color: var(--accent); }
+    th.sort-desc::after { content: " ↓"; color: var(--accent); }
+    tbody tr:hover { background: color-mix(in srgb, var(--accent) 8%, transparent); }
+    tr.kev-row { background: var(--kev); }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      padding: 2px 8px;
+      font-weight: 700;
+      font-size: 12px;
+      white-space: nowrap;
+    }
+    .sev-CRITICAL { color: var(--critical); border-color: currentColor; }
+    .sev-HIGH { color: var(--high); border-color: currentColor; }
+    .sev-MEDIUM { color: var(--medium); border-color: currentColor; }
+    .sev-LOW { color: var(--low); border-color: currentColor; }
+    .sev-NONE, .sev-UNKNOWN { color: var(--none); border-color: currentColor; }
+    .epss-hot { background: var(--epss-hot); }
+    .epss-warm { background: var(--epss-warm); }
+    .epss-mid { background: var(--epss-mid); }
+    .epss-low { background: var(--epss-low); }
+    .mono { font-family: ui-monospace, SFMono-Regular, Consolas, "Liberation Mono", monospace; }
+    .desc { max-width: 460px; }
+    .clip { max-width: 260px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    details { max-width: 340px; }
+    summary { cursor: pointer; color: var(--accent); }
+    .error { color: var(--danger); font-weight: 600; }
+    .pager {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 10px;
+      align-items: center;
+      padding: 12px;
+      border-top: 1px solid var(--border);
+    }
+    .footer-note { margin-top: 12px; color: var(--muted); font-size: 12px; }
+    @media (max-width: 1050px) {
+      header, .filters { grid-template-columns: 1fr; }
+      .stats { grid-template-columns: repeat(2, minmax(130px, 1fr)); }
+    }
+    @media (max-width: 600px) {
+      .app { padding: 12px; }
+      .stats { grid-template-columns: 1fr; }
+      .toolbar { align-items: stretch; }
+      button, select, input { width: 100%; }
+      .check input { width: auto; }
+    }
+  </style>
+</head>
+<body>
+  <main class="app">
+    <header>
+      <div>
+        <h1>CVE Risk Workbench</h1>
+        <p class="lead">CVE IDを貼り付けるだけで、NVD CVSS、FIRST EPSS、CISA KEV、CISA ADP SSVCを取得して一覧化します。</p>
+      </div>
+      <button id="themeBtn" type="button" aria-label="テーマ切替">☾ テーマ</button>
+    </header>
+
+    <section class="panel input-panel">
+      <label for="inputText">入力テキスト</label>
+      <textarea id="inputText" spellcheck="false" placeholder="例: CVE-2022-27225, CVE-2022-27223, CVE-2022-27218"></textarea>
+      <div class="toolbar">
+        <div class="subtoolbar">
+          <button id="runBtn" class="primary" type="button">▶ 解析開始</button>
+          <button id="sampleBtn" type="button">サンプル</button>
+          <button id="clearBtn" type="button">クリア</button>
+        </div>
+        <div class="checks">
+          <label class="check"><input id="fetchNvd" type="checkbox" checked> NVD</label>
+          <label class="check"><input id="fetchEpss" type="checkbox" checked> EPSS</label>
+          <label class="check"><input id="fetchKev" type="checkbox" checked> KEV</label>
+          <label class="check"><input id="fetchSsvc" type="checkbox" checked> SSVC</label>
+          <label class="check"><input id="dedupeOnly" type="checkbox"> 抽出のみ</label>
+        </div>
+      </div>
+      <div class="subtoolbar">
+        <label class="small" for="concurrency">同時実行</label>
+        <input id="concurrency" type="number" min="1" max="12" value="4">
+        <label class="small" for="nvdDelay">NVD待機(ms)</label>
+        <input id="nvdDelay" type="number" min="0" step="100" value="100">
+        <label class="small" for="ssvcDelay">SSVC待機(ms)</label>
+        <input id="ssvcDelay" type="number" min="0" step="100" value="50">
+        <label class="small" for="maxItems">最大件数</label>
+        <input id="maxItems" type="number" min="1" max="3000" value="1000">
+      </div>
+      <div id="progressWrap" class="progress-wrap">
+        <div class="progress-bar"><div id="progressBar"></div></div>
+        <div id="statusLine" class="status-line">待機中</div>
+      </div>
+    </section>
+
+    <section class="stats" aria-label="集計">
+      <div class="stat"><span>CVE</span><strong id="statTotal">0</strong></div>
+      <div class="stat"><span>Critical / High</span><strong id="statHigh">0</strong></div>
+      <div class="stat"><span>KEV</span><strong id="statKev">0</strong></div>
+      <div class="stat"><span>EPSS ≥ 50%</span><strong id="statEpss">0</strong></div>
+      <div class="stat"><span>SSVC Track / Act</span><strong id="statSsvc">0</strong></div>
+      <div class="stat"><span>取得エラー</span><strong id="statErr">0</strong></div>
+    </section>
+
+    <section class="panel table-panel">
+      <div class="filters">
+        <input id="searchBox" type="search" placeholder="検索: CVE / 説明 / 脆弱性種別 / CWE / 製品ベンダ / 製品名 / Vector">
+        <select id="severityFilter">
+          <option value="">Severityすべて</option>
+          <option>CRITICAL</option><option>HIGH</option><option>MEDIUM</option><option>LOW</option><option>NONE</option><option>UNKNOWN</option>
+        </select>
+        <select id="kevFilter">
+          <option value="">KEVすべて</option>
+          <option value="yes">KEVのみ</option>
+          <option value="no">非KEVのみ</option>
+        </select>
+        <select id="epssFilter">
+          <option value="">EPSSすべて</option>
+          <option value="50">EPSS ≥ 50%</option>
+          <option value="10">EPSS ≥ 10%</option>
+          <option value="1">EPSS ≥ 1%</option>
+        </select>
+        <select id="ssvcFilter">
+          <option value="">SSVCすべて</option>
+          <option value="track">Track</option>
+          <option value="act">Act</option>
+          <option value="attend">Attend</option>
+        </select>
+        <select id="pageSize">
+          <option value="25">25件</option>
+          <option value="50" selected>50件</option>
+          <option value="100">100件</option>
+          <option value="250">250件</option>
+          <option value="999999">全件</option>
+        </select>
+      </div>
+      <div class="subtoolbar" style="padding:12px;border-bottom:1px solid var(--border)">
+        <button id="copyBtn" type="button">コピー</button>
+        <button id="csvBtn" type="button">CSV出力</button>
+        <button id="xlsxBtn" type="button">Excel出力</button>
+        <button id="jsonBtn" type="button">JSON出力</button>
+        <span id="resultCount" class="small">0件</span>
+      </div>
+      <div class="table-wrap">
+        <table id="resultTable">
+          <thead>
+            <tr>
+              <th colspan="4">CVE</th>
+              <th colspan="6">CVSS</th>
+              <th colspan="2">EPSS</th>
+              <th colspan="6">KEV</th>
+              <th colspan="4">SSVC</th>
+              <th colspan="4">CVE</th>
+            </tr>
+            <tr>
+              <th class="sortable" data-sort="cve">ID</th>
+              <th>Vender</th>
+              <th>Product</th>
+              <th>VulnerabilityType</th>
+              <th class="sortable" data-sort="cvssScore">Score</th>
+              <th class="sortable" data-sort="severityRank">Severity</th>
+              <th>Version</th>
+              <th>Vector</th>
+              <th>AttackVector</th>
+              <th>AttackComplexity</th>
+              <th class="sortable" data-sort="epss">Score</th>
+              <th class="sortable" data-sort="percentile">Percentile</th>
+              <th class="sortable" data-sort="kev">KEV</th>
+              <th>DateAdded</th>
+              <th>DueDate</th>
+              <th>KnownRansomwareCampaignUse</th>
+              <th>RequiredAction</th>
+              <th>Notes</th>
+              <th>Decision</th>
+              <th>Exploitation</th>
+              <th>Automatable</th>
+              <th>TechnicalImpact</th>
+              <th class="sortable" data-sort="published">Published</th>
+              <th class="sortable" data-sort="lastModified">Last Modified</th>
+              <th>Description</th>
+              <th>Errors</th>
+            </tr>
+          </thead>
+          <tbody id="tbody">
+            <tr><td colspan="26" class="small">CVEを入力して解析を開始してください。</td></tr>
+          </tbody>
+        </table>
+      </div>
+      <div class="pager">
+        <div class="subtoolbar" style="margin:0">
+          <button id="prevPage" type="button">前へ</button>
+          <button id="nextPage" type="button">次へ</button>
+        </div>
+        <span id="pageInfo" class="small">ページ 0 / 0</span>
+      </div>
+    </section>
+    <p class="footer-note">NVD APIキーなしの場合はレート制限が厳しいため、大量件数では待機時間を長めにしてください。SSVCは CVE Services のCISA ADPコンテナから取得できる場合のみ表示します。</p>
+  </main>
+
+  <script>
+    const API = {
+      nvd: "https://services.nvd.nist.gov/rest/json/cves/2.0",
+      epss: "https://api.first.org/data/v1/epss",
+      kev: "https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json",
+      kevCsv: "https://www.cisa.gov/sites/default/files/csv/known_exploited_vulnerabilities.csv",
+      kevCatalog: "https://www.cisa.gov/known-exploited-vulnerabilities-catalog",
+      cve: "https://cveawg.mitre.org/api/cve/"
+    };
+
+    const state = {
+      rows: [],
+      filtered: [],
+      sortKey: "severityRank",
+      sortDir: "desc",
+      page: 1,
+      running: false
+    };
+
+    const el = id => document.getElementById(id);
+    const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+    const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
+    const sevRank = { CRITICAL: 5, HIGH: 4, MEDIUM: 3, LOW: 2, NONE: 1, UNKNOWN: 0, "": 0 };
+
+    function normalizeCve(id) {
+      return String(id || "").toUpperCase().trim();
+    }
+
+    function extractCves(text) {
+      const re = /CVE-\d{4}-\d{4,19}/gi;
+      return [...new Set((text.match(re) || []).map(normalizeCve))];
+    }
+
+    function baseRow(cve) {
+      return {
+        cve,
+        description: "",
+        published: "",
+        lastModified: "",
+        severity: "UNKNOWN",
+        severityRank: 0,
+        cvssScore: "",
+        cvssVersion: "",
+        vector: "",
+        attackVector: "",
+        attackComplexity: "",
+        vulnerabilityTypes: [],
+        cwe: [],
+        cpe: [],
+        vendors: [],
+        products: [],
+        epss: null,
+        percentile: null,
+        kev: false,
+        kevDateAdded: "",
+        kevDueDate: "",
+        kevRansomware: "",
+        kevRequiredAction: "",
+        kevNotes: "",
+        ssvcDecision: "",
+        ssvcExploitation: "",
+        ssvcAutomatable: "",
+        ssvcTechnicalImpact: "",
+        ssvcRaw: "",
+        errors: [],
+        nvdStatus: "none",
+        epssStatus: "none",
+        kevStatus: "none",
+        ssvcStatus: "none"
+      };
+    }
+
+    async function fetchJson(url, options = {}, retries = 2) {
+      let last;
+      for (let i = 0; i <= retries; i++) {
+        try {
+          const res = await fetch(url, options);
+          if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+          return await res.json();
+        } catch (err) {
+          last = err;
+          if (i < retries) await sleep(750 * (i + 1));
+        }
+      }
+      throw last;
+    }
+
+    async function fetchText(url, options = {}, retries = 2) {
+      let last;
+      for (let i = 0; i <= retries; i++) {
+        try {
+          const res = await fetch(url, options);
+          if (!res.ok) throw new Error(`${res.status} ${res.statusText}`);
+          return await res.text();
+        } catch (err) {
+          last = err;
+          if (i < retries) await sleep(750 * (i + 1));
+        }
+      }
+      throw last;
+    }
+
+    function pickCvss(metrics = {}) {
+      const candidates = [
+        ["cvssMetricV40", "4.0"],
+        ["cvssMetricV31", "3.1"],
+        ["cvssMetricV30", "3.0"],
+        ["cvssMetricV2", "2.0"]
+      ];
+      for (const [key, version] of candidates) {
+        const item = metrics[key]?.find(m => m.type === "Primary") || metrics[key]?.[0];
+        if (!item) continue;
+        const data = item.cvssData || {};
+        const severity = item.baseSeverity || data.baseSeverity || "UNKNOWN";
+        return {
+          version,
+          score: data.baseScore ?? "",
+          severity,
+          vector: data.vectorString || "",
+          attackVector: data.attackVector || "",
+          attackComplexity: data.attackComplexity || ""
+        };
+      }
+      return { version: "", score: "", severity: "UNKNOWN", vector: "", attackVector: "", attackComplexity: "" };
+    }
+
+    function parseCpe23(uri) {
+      const parts = String(uri || "").split(":");
+      return {
+        vendor: decodeCpePart(parts[3] || ""),
+        product: decodeCpePart(parts[4] || "")
+      };
+    }
+
+    function decodeCpePart(value) {
+      return value.replace(/\\:/g, ":").replace(/\\_/g, "_").replace(/\*/g, "").trim();
+    }
+
+    function collectCpes(configurations = []) {
+      const cpes = [];
+      const walk = node => {
+        if (!node) return;
+        for (const match of node.cpeMatch || []) {
+          if (match.vulnerable && match.criteria) cpes.push(match.criteria);
+        }
+        for (const child of node.children || []) walk(child);
+      };
+      for (const config of configurations) for (const node of config.nodes || []) walk(node);
+      return [...new Set(cpes)];
+    }
+
+    function mergeNvd(row, nvdItem) {
+      const cve = nvdItem?.cve || {};
+      row.description = (cve.descriptions || []).find(d => d.lang === "en")?.value || cve.descriptions?.[0]?.value || "";
+      row.published = cve.published || "";
+      row.lastModified = cve.lastModified || "";
+      const cvss = pickCvss(cve.metrics);
+      row.cvssVersion = cvss.version;
+      row.cvssScore = cvss.score;
+      row.severity = cvss.severity || "UNKNOWN";
+      row.severityRank = sevRank[row.severity] || 0;
+      row.vector = cvss.vector;
+      row.attackVector = cvss.attackVector;
+      row.attackComplexity = cvss.attackComplexity;
+      row.cwe = [...new Set((cve.weaknesses || []).flatMap(w => (w.description || []).map(d => d.value)).filter(Boolean))];
+      row.vulnerabilityTypes = classifyVulnerabilityTypes(row.cwe, row.description);
+      row.cpe = collectCpes(cve.configurations);
+      const parsed = row.cpe.map(parseCpe23);
+      
+      const mitre = nvdItem || {};
+      const aff=((mitre.containers?.cna?.affected)||[]).concat(...((mitre.containers?.adp||[]).map(a=>a.affected||[])));
+      row.vendors=[...new Set((aff.map(a=>a.vendor).filter(Boolean).length?aff.map(a=>a.vendor):parsed.map(p=>p.vendor)).filter(Boolean))];
+      row.products=[...new Set((aff.map(a=>a.product).filter(Boolean).length?aff.map(a=>a.product):parsed.map(p=>p.product)).filter(Boolean))];
+      if (hasNvdKevFields(cve)) mergeKev(row, nvdCisaToKev(cve), "NVD CISA KEV fields");
+    }
+
+    function hasNvdKevFields(cve) {
+      return Boolean(cve?.cisaExploitAdd || cve?.cisaActionDue || cve?.cisaRequiredAction || cve?.cisaVulnerabilityName);
+    }
+
+    function nvdCisaToKev(cve) {
+      return {
+        cveID: cve.id,
+        dateAdded: cve.cisaExploitAdd || "",
+        dueDate: cve.cisaActionDue || "",
+        requiredAction: cve.cisaRequiredAction || "",
+        vulnerabilityName: cve.cisaVulnerabilityName || "",
+        notes: "NVD CISA KEV fields"
+      };
+    }
+
+    function classifyVulnerabilityTypes(cwes = [], description = "") {
+      const cweMap = {
+        "CWE-20": "不適切な入力検証",
+        "CWE-22": "パストラバーサル",
+        "CWE-59": "リンク追跡",
+        "CWE-77": "コマンドインジェクション",
+        "CWE-78": "OSコマンドインジェクション",
+        "CWE-79": "クロスサイトスクリプティング (XSS)",
+        "CWE-89": "SQLインジェクション",
+        "CWE-94": "コードインジェクション",
+        "CWE-119": "メモリ境界エラー",
+        "CWE-120": "バッファコピー境界不備",
+        "CWE-125": "境界外読み取り",
+        "CWE-134": "フォーマット文字列",
+        "CWE-190": "整数オーバーフロー",
+        "CWE-200": "情報漏えい",
+        "CWE-269": "権限管理不備",
+        "CWE-287": "認証不備",
+        "CWE-295": "証明書検証不備",
+        "CWE-306": "重要機能の認証欠如",
+        "CWE-319": "平文通信",
+        "CWE-352": "クロスサイトリクエストフォージェリ (CSRF)",
+        "CWE-362": "競合状態",
+        "CWE-400": "リソース消費制御不備",
+        "CWE-416": "Use After Free",
+        "CWE-434": "危険なファイルアップロード",
+        "CWE-502": "信頼できないデータのデシリアライズ",
+        "CWE-522": "認証情報保護不備",
+        "CWE-532": "ログへの機密情報露出",
+        "CWE-611": "XXE",
+        "CWE-732": "危険な権限設定",
+        "CWE-787": "境界外書き込み",
+        "CWE-798": "ハードコードされた認証情報",
+        "CWE-862": "認可欠如",
+        "CWE-863": "不適切な認可",
+        "CWE-918": "SSRF"
+      };
+      const types = [];
+      for (const cwe of cwes) {
+        const id = String(cwe).match(/CWE-\d+/i)?.[0]?.toUpperCase();
+        if (id && cweMap[id]) types.push(cweMap[id]);
+        else if (String(cwe).toLowerCase() !== "nvd-cwe-noinfo") types.push(String(cwe).replace(/^CWE-\d+\s*:?\s*/i, ""));
+      }
+      const text = String(description || "").toLowerCase();
+      const heuristics = [
+        [/remote code execution|execute arbitrary code|code execution|rce/, "リモートコード実行 (RCE)"],
+        [/privilege escalation|gain privileges|elevation of privilege/, "権限昇格"],
+        [/sql injection/, "SQLインジェクション"],
+        [/cross-site scripting|xss/, "クロスサイトスクリプティング (XSS)"],
+        [/cross-site request forgery|csrf/, "CSRF"],
+        [/server-side request forgery|ssrf/, "SSRF"],
+        [/denial of service|\bdos\b|crash/, "サービス不能 (DoS)"],
+        [/information disclosure|information leak|sensitive information/, "情報漏えい"],
+        [/authentication bypass|bypass authentication/, "認証回避"],
+        [/path traversal|directory traversal/, "パストラバーサル"],
+        [/buffer overflow|out-of-bounds write|out of bounds write/, "メモリ破壊"],
+        [/use-after-free|use after free/, "Use After Free"]
+      ];
+      for (const [pattern, label] of heuristics) if (pattern.test(text)) types.push(label);
+      return [...new Set(types.filter(Boolean))];
+    }
+
+    async function loadNvd(rows, progress) {
+      const delay = Number(el("nvdDelay").value || 0);
+      const concurrency = getConcurrency();
+      let completed = 0;
+      await parallelMap(rows, concurrency, async (row, i) => {
+        progress(`NVD取得中 ${completed + 1}/${rows.length}: ${row.cve} (${concurrency}並列)`);
+        try {
+          const json = await fetchJson(`${API.nvd}?cveId=${encodeURIComponent(row.cve)}`);
+          const item = json.vulnerabilities?.[0];
+          if (item) {
+            mergeNvd(row, item);
+            row.nvdStatus = "success";
+          } else {
+            row.nvdStatus = "not_found";
+          }
+        } catch (err) {
+          row.nvdStatus = "error";
+          row.errors.push(`NVD: ${err.message}`);
+        }
+        if (delay) await sleep(delay);
+        completed++;
+        progress(null, 1);
+      });
+    }
+
+    async function loadEpss(rows, progress) {
+      const batchSize = 200;
+      for (let i = 0; i < rows.length; i += batchSize) {
+        const batch = rows.slice(i, i + batchSize);
+        progress(`EPSS取得中 ${i + 1}-${Math.min(i + batchSize, rows.length)}/${rows.length}`);
+        try {
+          const ids = batch.map(r => r.cve).join(",");
+          const json = await fetchJson(`${API.epss}?cve=${encodeURIComponent(ids)}`);
+          const map = new Map((json.data || []).map(d => [normalizeCve(d.cve), d]));
+          for (const row of batch) {
+            const d = map.get(row.cve);
+            if (d) {
+              row.epss = Number(d.epss);
+              row.percentile = Number(d.percentile);
+              row.epssStatus = "success";
+            } else {
+              row.epssStatus = "not_found";
+            }
+          }
+        } catch (err) {
+          for (const row of batch) {
+            row.epssStatus = "error";
+            row.errors.push(`EPSS: ${err.message}`);
+          }
+        }
+        progress(null, batch.length);
+      }
+    }
+
+    async function loadKev(rows, progress) {
+      progress("CISA KEV JSON取得中");
+      for (const r of rows) r.kevStatus = "not_found";
+      const unmatched = new Set(rows.map(r => r.cve));
+      try {
+        const json = await fetchJson(cacheBust(API.kev), { cache: "no-store" });
+        const map = new Map((json.vulnerabilities || []).map(v => [normalizeCve(v.cveID || v.cve), v]));
+        for (const row of rows) {
+          const v = map.get(row.cve);
+          if (!v) continue;
+          mergeKev(row, v, "CISA KEV JSON");
+          row.kevStatus = "success";
+          unmatched.delete(row.cve);
+        }
+      } catch (err) {
+        console.warn("KEV JSON unavailable", err);
+        for (const r of rows) if (unmatched.has(r.cve)) r.kevStatus = "error";
+      }
+
+      if (unmatched.size) {
+        progress(`CISA KEV CSV照合中 ${unmatched.size}件`);
+        try {
+          const csv = await fetchText(cacheBust(API.kevCsv), { cache: "no-store" });
+          const map = new Map(parseCsv(csv).map(v => [normalizeCve(v.cveID || v.cve || v["CVE ID"]), v]));
+          for (const row of rows) {
+            if (!unmatched.has(row.cve)) continue;
+            const v = map.get(row.cve);
+            if (!v) continue;
+            mergeKev(row, v, "CISA KEV CSV");
+            row.kevStatus = "success";
+            unmatched.delete(row.cve);
+          }
+        } catch (err) {
+          console.warn("KEV CSV unavailable", err);
+          for (const r of rows) if (unmatched.has(r.cve) && r.kevStatus !== "success") r.kevStatus = "error";
+        }
+      }
+
+      unmatched.clear();
+      for (const row of rows) if (!row.kev) unmatched.add(row.cve);
+      if (unmatched.size) {
+        await loadKevNvdFallback(rows.filter(r => unmatched.has(r.cve)), progress);
+      }
+
+      unmatched.clear();
+      for (const row of rows) if (!row.kev) unmatched.add(row.cve);
+      if (unmatched.size) {
+        await loadKevCatalogFallback(rows.filter(r => unmatched.has(r.cve)), progress);
+      }
+      progress(null, rows.length);
+    }
+
+    function mergeKev(row, v, source) {
+      row.kev = true;
+      row.kevDateAdded = v.dateAdded || v["Date Added"] || "";
+      row.kevDueDate = v.dueDate || v["Due Date"] || "";
+      row.kevRansomware = v.knownRansomwareCampaignUse ?? v["Known Ransomware Campaign Use"] ?? v.knownRansomware ?? "";
+      row.kevRequiredAction = v.requiredAction || v["Required Action"] || "";
+      row.kevNotes = v.notes || source || "";
+      if (!row.vendors.length && (v.vendorProject || v["Vendor/Project"])) row.vendors = [v.vendorProject || v["Vendor/Project"]];
+      if (!row.products.length && (v.product || v["Product"])) row.products = [v.product || v["Product"]];
+      if (!row.vulnerabilityTypes.length && (v.vulnerabilityName || v["Vulnerability Name"])) row.vulnerabilityTypes = [v.vulnerabilityName || v["Vulnerability Name"]];
+    }
+
+    async function loadKevNvdFallback(rows, progress) {
+      const delay = Number(el("nvdDelay").value || 0);
+      const concurrency = getConcurrency();
+      let completed = 0;
+      await parallelMap(rows, concurrency, async row => {
+        progress(`NVD CISA KEV照合中 ${completed + 1}/${rows.length}: ${row.cve} (${concurrency}並列)`);
+        try {
+          const json = await fetchJson(`${API.nvd}?cveId=${encodeURIComponent(row.cve)}`);
+          const cve = json.vulnerabilities?.[0]?.cve;
+          if (hasNvdKevFields(cve)) {
+            mergeKev(row, nvdCisaToKev(cve), "NVD CISA KEV fields");
+            row.kevStatus = "success";
+          } else {
+            row.kevStatus = "not_found";
+          }
+        } catch (err) {
+          row.kevStatus = "error";
+          row.errors.push(`KEV via NVD: ${err.message}`);
+        }
+        if (delay) await sleep(delay);
+        completed++;
+      });
+    }
+
+    async function loadKevCatalogFallback(rows, progress) {
+      const delay = 150;
+      const concurrency = getConcurrency();
+      let completed = 0;
+      await parallelMap(rows, Math.min(concurrency, 6), async (row, i) => {
+        progress(`CISA KEVカタログ照合中 ${completed + 1}/${rows.length}: ${row.cve}`);
+        try {
+          const url = `${API.kevCatalog}?field_cve=${encodeURIComponent(row.cve)}`;
+          const html = await fetchText(cacheBust(url), { cache: "no-store" }, 1);
+          if (catalogHtmlHasCveMatch(html, row.cve)) {
+            mergeKev(row, { cveID: row.cve, notes: "CISA KEV catalog page match" }, "CISA KEV catalog page");
+            row.kevStatus = "success";
+          } else {
+            row.kevStatus = "not_found";
+          }
+        } catch (err) {
+          row.kevStatus = "error";
+          console.warn(`KEV catalog unavailable for ${row.cve}`, err);
+        }
+        if (delay) await sleep(delay);
+        completed++;
+      });
+    }
+
+    function cacheBust(url) {
+      return `${url}${url.includes("?") ? "&" : "?"}_=${Date.now()}`;
+    }
+
+    function catalogHtmlHasCveMatch(html, cve) {
+      const text = String(html || "");
+      const normalized = normalizeCve(cve);
+      const noResult = /no results|no matching|not found|該当/i.test(text);
+      if (noResult) return false;
+      const detailLink = new RegExp(`href=["'][^"']*(?:field_cve=|cve=|CVERecord\\?id=|vuln/detail/)${normalized}`, "i");
+      const tableCell = new RegExp(`<(td|a|span|div)[^>]*>\\s*${normalized}\\s*<`, "i");
+      return detailLink.test(text) || tableCell.test(text);
+    }
+
+    function parseCsv(csv) {
+      const rows = [];
+      let row = [], cell = "", quoted = false;
+      for (let i = 0; i < csv.length; i++) {
+        const ch = csv[i], next = csv[i + 1];
+        if (quoted && ch === '"' && next === '"') {
+          cell += '"';
+          i++;
+        } else if (ch === '"') {
+          quoted = !quoted;
+        } else if (!quoted && ch === ",") {
+          row.push(cell);
+          cell = "";
+        } else if (!quoted && (ch === "\n" || ch === "\r")) {
+          if (ch === "\r" && next === "\n") i++;
+          row.push(cell);
+          if (row.some(v => v !== "")) rows.push(row);
+          row = [];
+          cell = "";
+        } else {
+          cell += ch;
+        }
+      }
+      row.push(cell);
+      if (row.some(v => v !== "")) rows.push(row);
+      const headers = (rows.shift() || []).map(h => h.trim());
+      return rows.map(values => Object.fromEntries(headers.map((h, i) => [h, values[i] || ""])));
+    }
+
+    function findSsvc(container) {
+      const metrics = container?.metrics || [];
+      for (const metric of metrics) {
+        if (metric.other?.type?.toLowerCase?.().includes("ssvc")) return metric.other.content || metric.other;
+        if (metric.ssvc) return metric.ssvc;
+      }
+      const problemTypes = JSON.stringify(container?.problemTypes || []);
+      if (problemTypes.toLowerCase().includes("ssvc")) return container.problemTypes;
+      return null;
+    }
+
+    function mergeSsvc(row, record) {
+      const containers = record?.containers || {};
+      const adp = containers.adp || [];
+      const cisa = adp.find(c => {
+        const name = c.providerMetadata?.shortName || c.providerMetadata?.orgId || "";
+        return /cisa/i.test(name) || JSON.stringify(c).toLowerCase().includes("ssvc");
+      });
+      const content = findSsvc(cisa) || findSsvc(containers.cna);
+      if (!content) return;
+      row.ssvcRaw = JSON.stringify(content);
+      const text = row.ssvcRaw.toLowerCase();
+      row.ssvcDecision = pickSsvcValue(content, ["decision", "Decision"]) || matchDecision(text);
+      row.ssvcExploitation = pickSsvcValue(content, ["exploitation", "Exploitation"]);
+      row.ssvcAutomatable = pickSsvcValue(content, ["automatable", "Automatable"]);
+      row.ssvcTechnicalImpact = pickSsvcValue(content, ["technical_impact", "technicalImpact", "Technical Impact"]);
+      if (!row.ssvcDecision) row.ssvcDecision = deriveSsvcDecision(row);
+    }
+
+    function pickSsvcValue(obj, keys) {
+      if (!obj || typeof obj !== "object") return "";
+      for (const key of keys) if (obj[key] != null) return String(obj[key]);
+      for (const value of Object.values(obj)) {
+        const found = pickSsvcValue(value, keys);
+        if (found) return found;
+      }
+      return "";
+    }
+
+    function matchDecision(text) {
+      if (/\bact\b/.test(text)) return "Act";
+      if (/\btrack\b/.test(text)) return "Track";
+      if (/\battend\b/.test(text)) return "Attend";
+      return "";
+    }
+
+    function deriveSsvcDecision(row) {
+      const exploitation = String(row.ssvcExploitation || "").toLowerCase();
+      const automatable = String(row.ssvcAutomatable || "").toLowerCase();
+      const impact = String(row.ssvcTechnicalImpact || "").toLowerCase();
+      if (!exploitation && !automatable && !impact) return "";
+      if (exploitation.includes("active")) return "Act (derived)";
+      if (exploitation.includes("poc") && automatable.includes("yes") && impact.includes("total")) return "Act (derived)";
+      if (exploitation.includes("poc")) return "Attend (derived)";
+      return "Track (derived)";
+    }
+
+    async function loadSsvc(rows, progress) {
+      const delay = Number(el("ssvcDelay").value || 0);
+      const concurrency = getConcurrency();
+      let completed = 0;
+      await parallelMap(rows, concurrency, async (row, i) => {
+        progress(`SSVC取得中 ${completed + 1}/${rows.length}: ${row.cve} (${concurrency}並列)`);
+        try {
+          const json = await fetchJson(`${API.cve}${encodeURIComponent(row.cve)}`);
+          mergeSsvc(row, json);
+          if (row.ssvcDecision || row.ssvcExploitation || row.ssvcAutomatable || row.ssvcTechnicalImpact) {
+            row.ssvcStatus = "success";
+          } else {
+            row.ssvcStatus = "not_found";
+          }
+        } catch (err) {
+          row.ssvcStatus = "error";
+          row.errors.push(`SSVC: ${err.message}`);
+        }
+        if (delay) await sleep(delay);
+        completed++;
+        progress(null, 1);
+      });
+    }
+
+    function getConcurrency() {
+      return clamp(Number(el("concurrency").value || 4), 1, 12);
+    }
+
+    async function parallelMap(items, concurrency, worker) {
+      let index = 0;
+      const workers = Array.from({ length: Math.min(concurrency, items.length) }, async () => {
+        while (index < items.length) {
+          const current = index++;
+          await worker(items[current], current);
+        }
+      });
+      await Promise.all(workers);
+    }
+
+    function setProgress(done, total, message) {
+      el("progressWrap").style.display = "block";
+      const pct = total ? Math.round((done / total) * 100) : 0;
+      el("progressBar").style.width = `${clamp(pct, 0, 100)}%`;
+      if (message) el("statusLine").textContent = `${message} (${done}/${total})`;
+    }
+
+    async function run() {
+      if (state.running) return;
+      const cves = extractCves(el("inputText").value).slice(0, Number(el("maxItems").value || 1000));
+      state.rows = cves.map(baseRow);
+      state.page = 1;
+      render();
+      if (!cves.length) {
+        el("statusLine").textContent = "CVE IDが見つかりません。";
+        el("progressWrap").style.display = "block";
+        return;
+      }
+      if (el("dedupeOnly").checked) return;
+
+      state.running = true;
+      el("runBtn").disabled = true;
+      const taskWeights = [
+        el("fetchNvd").checked ? cves.length : 0,
+        el("fetchEpss").checked ? cves.length : 0,
+        el("fetchKev").checked ? cves.length : 0,
+        el("fetchSsvc").checked ? cves.length : 0
+      ];
+      const total = taskWeights.reduce((a, b) => a + b, 0) || 1;
+      let done = 0;
+      const progress = (message, add = 0) => {
+        done += add;
+        setProgress(done, total, message);
+        if (add) render(false);
+      };
+
+      try {
+        const loaders = [];
+        if (el("fetchKev").checked) loaders.push(loadKev(state.rows, progress));
+        if (el("fetchEpss").checked) loaders.push(loadEpss(state.rows, progress));
+        if (el("fetchNvd").checked) loaders.push(loadNvd(state.rows, progress));
+        if (el("fetchSsvc").checked) loaders.push(loadSsvc(state.rows, progress));
+        await Promise.all(loaders);
+        setProgress(total, total, "完了");
+      } finally {
+        state.running = false;
+        el("runBtn").disabled = false;
+        render();
+      }
+    }
+
+    function filteredRows() {
+      const q = el("searchBox").value.trim().toLowerCase();
+      const sev = el("severityFilter").value;
+      const kev = el("kevFilter").value;
+      const epssMin = Number(el("epssFilter").value || 0) / 100;
+      const ssvc = el("ssvcFilter").value.toLowerCase();
+      let rows = state.rows.filter(r => {
+        if (sev && r.severity !== sev) return false;
+        if (kev === "yes" && !r.kev) return false;
+        if (kev === "no" && r.kev) return false;
+        if (epssMin && (r.epss == null || r.epss < epssMin)) return false;
+        if (ssvc && !String(r.ssvcDecision).toLowerCase().includes(ssvc)) return false;
+        if (q) {
+          const hay = [
+            r.cve, r.description, r.severity, r.vector, r.cwe.join(" "),
+            r.vulnerabilityTypes.join(" "), r.vendors.join(" "), r.products.join(" "), r.cpe.join(" "),
+            r.ssvcRaw, r.errors.join(" ")
+          ].join(" ").toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+      rows.sort((a, b) => compare(a, b, state.sortKey, state.sortDir));
+      return rows;
+    }
+
+    function compare(a, b, key, dir) {
+      const av = a[key];
+      const bv = b[key];
+      const mul = dir === "asc" ? 1 : -1;
+      if (typeof av === "number" || typeof bv === "number" || key === "kev") {
+        return ((Number(av || 0) > Number(bv || 0)) ? 1 : (Number(av || 0) < Number(bv || 0) ? -1 : 0)) * mul;
+      }
+      return String(av || "").localeCompare(String(bv || ""), undefined, { numeric: true }) * mul;
+    }
+
+    function render(resetPage = true) {
+      state.filtered = filteredRows();
+      const pageSize = Number(el("pageSize").value);
+      const pages = Math.max(1, Math.ceil(state.filtered.length / pageSize));
+      if (resetPage) state.page = clamp(state.page, 1, pages);
+      const start = (state.page - 1) * pageSize;
+      const pageRows = state.filtered.slice(start, start + pageSize);
+      el("tbody").innerHTML = pageRows.length ? pageRows.map(rowHtml).join("") : `<tr><td colspan="26" class="small">該当する結果がありません。</td></tr>`;
+      updateStats();
+      updateSortHeaders();
+      el("resultCount").textContent = `${state.filtered.length}件表示 / ${state.rows.length}件`;
+      el("pageInfo").textContent = `ページ ${state.filtered.length ? state.page : 0} / ${state.filtered.length ? pages : 0}`;
+      el("prevPage").disabled = state.page <= 1;
+      el("nextPage").disabled = state.page >= pages;
+    }
+
+    function updateStats() {
+      const rows = state.rows;
+      el("statTotal").textContent = rows.length;
+      el("statHigh").textContent = rows.filter(r => ["CRITICAL", "HIGH"].includes(r.severity)).length;
+      el("statKev").textContent = rows.filter(r => r.kev).length;
+      el("statEpss").textContent = rows.filter(r => r.epss != null && r.epss >= .5).length;
+      el("statSsvc").textContent = rows.filter(r => /track|act/i.test(r.ssvcDecision)).length;
+      el("statErr").textContent = rows.filter(r => r.errors.length).length;
+    }
+
+    function updateSortHeaders() {
+      document.querySelectorAll("th.sortable").forEach(th => {
+        th.classList.remove("sort-asc", "sort-desc");
+        if (th.dataset.sort === state.sortKey) th.classList.add(state.sortDir === "asc" ? "sort-asc" : "sort-desc");
+      });
+    }
+
+    function rowHtml(r) {
+      const eClass = r.epssStatus === "error" ? "error" : (r.epss == null ? "" : r.epss >= .5 ? "epss-hot" : r.epss >= .1 ? "epss-warm" : r.epss >= .01 ? "epss-mid" : "epss-low");
+
+      const cvssScoreDisp = r.nvdStatus === "error" ? '<span class="error">Error</span>' : (r.cvssScore !== "" ? Number(r.cvssScore).toFixed(1) : "-");
+      const severityDisp = r.nvdStatus === "error" ? '<span class="error">Error</span>' : (r.severity && r.severity !== "UNKNOWN" ? `<span class="pill sev-${escAttr(r.severity)}">${esc(r.severity)}</span>` : "-");
+      const cvssVerDisp = r.nvdStatus === "error" ? '<span class="error">Error</span>' : (r.cvssVersion || "-");
+      const vectorDisp = r.nvdStatus === "error" ? '<span class="error">Error</span>' : (r.vector ? esc(r.vector) : "-");
+      const attackVectorDisp = r.nvdStatus === "error" ? '<span class="error">Error</span>' : (r.attackVector || "-");
+      const attackComplexityDisp = r.nvdStatus === "error" ? '<span class="error">Error</span>' : (r.attackComplexity || "-");
+
+      const epssScoreDisp = r.epssStatus === "error" ? '<span class="error">Error</span>' : (r.epss != null ? `${(r.epss * 100).toFixed(2)}%` : "-");
+      const percentileDisp = r.epssStatus === "error" ? '<span class="error">Error</span>' : (r.percentile != null ? `${(r.percentile * 100).toFixed(2)}%` : "-");
+
+      const kevDisp = r.kevStatus === "error" ? '<span class="error">Error</span>' : (r.kev ? "<span class='pill sev-CRITICAL'>KEV</span>" : "-");
+      const kevDateDisp = r.kevStatus === "error" ? '<span class="error">Error</span>' : (r.kevDateAdded || "-");
+      const kevDueDisp = r.kevStatus === "error" ? '<span class="error">Error</span>' : (r.kevDueDate || "-");
+      const kevRansomDisp = r.kevStatus === "error" ? '<span class="error">Error</span>' : (r.kevRansomware || "-");
+      const kevActionDisp = r.kevStatus === "error" ? '<span class="error">Error</span>' : (r.kevRequiredAction || "-");
+      const kevNotesDisp = r.kevStatus === "error" ? '<span class="error">Error</span>' : (r.kevNotes || "-");
+
+      const ssvcDecisionDisp = r.ssvcStatus === "error" ? '<span class="error">Error</span>' : (r.ssvcDecision || "-");
+      const ssvcExploitDisp = r.ssvcStatus === "error" ? '<span class="error">Error</span>' : (r.ssvcExploitation || "-");
+      const ssvcAutoDisp = r.ssvcStatus === "error" ? '<span class="error">Error</span>' : (r.ssvcAutomatable || "-");
+      const ssvcImpactDisp = r.ssvcStatus === "error" ? '<span class="error">Error</span>' : (r.ssvcTechnicalImpact || "-");
+
+      const vendorsDisp = r.nvdStatus === "error" ? '<span class="error">Error</span>' : (r.vendors.length ? fullList(r.vendors) : "-");
+      const productsDisp = r.nvdStatus === "error" ? '<span class="error">Error</span>' : (r.products.length ? fullList(r.products) : "-");
+      const typesDisp = r.nvdStatus === "error" ? '<span class="error">Error</span>' : (r.vulnerabilityTypes.length ? fullList(r.vulnerabilityTypes) : "-");
+      const descDisp = r.nvdStatus === "error" ? '<span class="error">Error</span>' : (r.description ? esc(shorten(r.description, 180)) : "-");
+      const pubDisp = r.nvdStatus === "error" ? '<span class="error">Error</span>' : (r.published ? shortDate(r.published) : "-");
+      const modDisp = r.nvdStatus === "error" ? '<span class="error">Error</span>' : (r.lastModified ? shortDate(r.lastModified) : "-");
+
+      return `<tr class="${r.kev ? "kev-row" : ""}">
+        <td class="mono"><strong>${esc(r.cve)}</strong><br><span class="small">${links(r)}</span></td>
+        <td>${vendorsDisp}</td>
+        <td>${productsDisp}</td>
+        <td>${typesDisp}</td>
+        <td>${cvssScoreDisp}</td>
+        <td>${severityDisp}</td>
+        <td>${cvssVerDisp}</td>
+        <td class="mono clip" title="${escAttr(r.vector || '')}">${vectorDisp}</td>
+        <td>${attackVectorDisp}</td>
+        <td>${attackComplexityDisp}</td>
+        <td class="${eClass}">${epssScoreDisp}</td>
+        <td class="${eClass}">${percentileDisp}</td>
+        <td>${kevDisp}</td>
+        <td>${kevDateDisp}</td>
+        <td>${kevDueDisp}</td>
+        <td>${kevRansomDisp}</td>
+        <td class="desc">${kevActionDisp}</td>
+        <td class="clip" title="${escAttr(r.kevNotes || '')}">${kevNotesDisp}</td>
+        <td>${ssvcDecisionDisp}</td>
+        <td>${ssvcExploitDisp}</td>
+        <td>${ssvcAutoDisp}</td>
+        <td>${ssvcImpactDisp}</td>
+        <td>${pubDisp}</td>
+        <td>${modDisp}</td>
+        <td class="clip" title="${escAttr(r.description || '')}">${descDisp}</td>
+        <td class="error">${detailsList(r.errors)}</td>
+      </tr>`;
+    }
+
+    function severityPill(sev) {
+      const s = sev || "UNKNOWN";
+      return `<span class="pill sev-${escAttr(s)}">${esc(s)}</span>`;
+    }
+
+    function detailsList(items, mono = false) {
+      const list = (items || []).filter(Boolean);
+      if (!list.length) return "";
+      if (list.length <= 2) return list.map(v => `<span class="${mono ? "mono " : ""}clip" title="${escAttr(v)}">${esc(v)}</span>`).join("<br>");
+      return `<details><summary>${list.length}件</summary>${list.map(v => `<div class="${mono ? "mono " : ""}clip" title="${escAttr(v)}">${esc(v)}</div>`).join("")}</details>`;
+    }
+
+    function fullList(items) {
+      return (items || []).filter(Boolean).map(v => `<div>${esc(v)}</div>`).join("");
+    }
+
+    function links(r) {
+      const id = encodeURIComponent(r.cve);
+      const parts = [
+        `<a href="https://nvd.nist.gov/vuln/detail/${id}" target="_blank" rel="noopener">NVD</a>`,
+        `<a href="https://www.cve.org/CVERecord?id=${id}" target="_blank" rel="noopener">MITRE</a>`
+      ];
+      parts.push(`<a href="${API.kevCatalog}?field_cve=${id}" target="_blank" rel="noopener">CISA KEV</a>`);
+      return parts.join(" / ");
+    }
+
+    function fmtScore(v) {
+      return v === "" || v == null ? "" : Number(v).toFixed(1);
+    }
+
+    function fmtPct(v) {
+      return v == null || Number.isNaN(v) ? "" : `${(Number(v) * 100).toFixed(2)}%`;
+    }
+
+    function shortDate(v) {
+      return v ? String(v).slice(0, 10) : "";
+    }
+
+    function shorten(value, max = 180) {
+      const text = String(value || "").replace(/\s+/g, " ").trim();
+      return text.length > max ? `${text.slice(0, max - 1)}…` : text;
+    }
+
+    function esc(v) {
+      return String(v ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+    }
+
+    function escAttr(v) {
+      return esc(v).replace(/\n/g, " ");
+    }
+
+    const EXPORT_COLUMNS = [
+      "ID",
+      "Vender",
+      "Product",
+      "VulnerabilityType",
+      "Score",
+      "Severity",
+      "Version",
+      "Vector",
+      "AttackVector",
+      "AttackComplexity",
+      "Score",
+      "Percentile",
+      "KEV",
+      "DateAdded",
+      "DueDate",
+      "KnownRansomwareCampaignUse",
+      "RequiredAction",
+      "Notes",
+      "Decision",
+      "Exploitation",
+      "Automatable",
+      "TechnicalImpact",
+      "Published",
+      "LastModified",
+      "Description",
+      "Errors"
+    ];
+
+    const EXPORT_KEYS = [
+      "ID",
+      "Vender",
+      "Product",
+      "VulnerabilityType",
+      "CVSSScore",
+      "Severity",
+      "Version",
+      "Vector",
+      "AttackVector",
+      "AttackComplexity",
+      "EPSSScore",
+      "Percentile",
+      "KEV",
+      "DateAdded",
+      "DueDate",
+      "KnownRansomwareCampaignUse",
+      "RequiredAction",
+      "Notes",
+      "Decision",
+      "Exploitation",
+      "Automatable",
+      "TechnicalImpact",
+      "Published",
+      "LastModified",
+      "Description",
+      "Errors"
+    ];
+
+    const EXPORT_GROUPS = [
+      "CVE", "", "", "",
+      "CVSS", "", "", "", "", "",
+      "EPSS", "",
+      "KEV", "", "", "", "", "",
+      "SSVC", "", "", "",
+      "CVE", "", "", ""
+    ];
+
+    function exportRows() {
+      return state.filtered.map(r => ({
+        ID: r.cve,
+        Vender: r.nvdStatus === "error" ? "Error" : (r.vendors.join("; ") || "-"),
+        Product: r.nvdStatus === "error" ? "Error" : (r.products.join("; ") || "-"),
+        VulnerabilityType: r.nvdStatus === "error" ? "Error" : (r.vulnerabilityTypes.join("; ") || "-"),
+        CVSSScore: r.nvdStatus === "error" ? "Error" : (r.cvssScore !== "" ? r.cvssScore : "-"),
+        Severity: r.nvdStatus === "error" ? "Error" : (r.severity || "-"),
+        Version: r.nvdStatus === "error" ? "Error" : (r.cvssVersion || "-"),
+        Vector: r.nvdStatus === "error" ? "Error" : (r.vector || "-"),
+        AttackVector: r.nvdStatus === "error" ? "Error" : (r.attackVector || "-"),
+        AttackComplexity: r.nvdStatus === "error" ? "Error" : (r.attackComplexity || "-"),
+        EPSSScore: r.epssStatus === "error" ? "Error" : (r.epss != null ? r.epss : "-"),
+        Percentile: r.epssStatus === "error" ? "Error" : (r.percentile != null ? r.percentile : "-"),
+        KEV: r.kevStatus === "error" ? "Error" : (r.kev ? "Yes" : "No"),
+        DateAdded: r.kevStatus === "error" ? "Error" : (r.kevDateAdded || "-"),
+        DueDate: r.kevStatus === "error" ? "Error" : (r.kevDueDate || "-"),
+        KnownRansomwareCampaignUse: r.kevStatus === "error" ? "Error" : (r.kevRansomware || "-"),
+        RequiredAction: r.kevStatus === "error" ? "Error" : (r.kevRequiredAction || "-"),
+        Notes: r.kevStatus === "error" ? "Error" : (r.kevNotes || "-"),
+        Decision: r.ssvcStatus === "error" ? "Error" : (r.ssvcDecision || "-"),
+        Exploitation: r.ssvcStatus === "error" ? "Error" : (r.ssvcExploitation || "-"),
+        Automatable: r.ssvcStatus === "error" ? "Error" : (r.ssvcAutomatable || "-"),
+        TechnicalImpact: r.ssvcStatus === "error" ? "Error" : (r.ssvcTechnicalImpact || "-"),
+        Published: r.nvdStatus === "error" ? "Error" : (r.published || "-"),
+        LastModified: r.nvdStatus === "error" ? "Error" : (r.lastModified || "-"),
+        Description: r.nvdStatus === "error" ? "Error" : (shorten(r.description, 180) || "-"),
+        Errors: r.errors.join("; ")
+      }));
+    }
+
+    function download(name, blob) {
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      URL.revokeObjectURL(a.href);
+      a.remove();
+    }
+
+    function exportMatrix(includeGroupHeader = true) {
+      const rows = exportRows();
+      const matrix = [];
+      if (includeGroupHeader) matrix.push(EXPORT_GROUPS);
+      matrix.push(EXPORT_COLUMNS);
+      for (const row of rows) matrix.push(EXPORT_KEYS.map(col => row[col] ?? ""));
+      return matrix;
+    }
+
+    function toCsv(matrix) {
+      if (!matrix.length) return "";
+      const cell = v => `"${String(v ?? "").replace(/"/g, '""')}"`;
+      return matrix.map(row => row.map(cell).join(",")).join("\r\n");
+    }
+
+    function buildWorkbook() {
+      const wb = XLSX.utils.book_new();
+      const ws = XLSX.utils.aoa_to_sheet(exportMatrix(true));
+      ws["!merges"] = [
+        { s: { r: 0, c: 0 }, e: { r: 0, c: 3 } },
+        { s: { r: 0, c: 4 }, e: { r: 0, c: 9 } },
+        { s: { r: 0, c: 10 }, e: { r: 0, c: 11 } },
+        { s: { r: 0, c: 12 }, e: { r: 0, c: 17 } },
+        { s: { r: 0, c: 18 }, e: { r: 0, c: 21 } },
+        { s: { r: 0, c: 22 }, e: { r: 0, c: 25 } }
+      ];
+      XLSX.utils.book_append_sheet(wb, ws, "CVE Risk");
+      return wb;
+    }
+
+    function bind() {
+      el("runBtn").addEventListener("click", run);
+      el("sampleBtn").addEventListener("click", () => {
+        el("inputText").value = "CVE-2022-27225, CVE-2022-27223, CVE-2022-27218\nCVE-2021-44228 CVE-2023-34362 CVE-2024-3094";
+      });
+      el("clearBtn").addEventListener("click", () => {
+        el("inputText").value = "";
+        state.rows = [];
+        state.filtered = [];
+        render();
+      });
+      el("themeBtn").addEventListener("click", () => {
+        const dark = document.documentElement.dataset.theme === "dark";
+        document.documentElement.dataset.theme = dark ? "light" : "dark";
+        localStorage.setItem("cve-workbench-theme", dark ? "light" : "dark");
+      });
+      for (const id of ["searchBox", "severityFilter", "kevFilter", "epssFilter", "ssvcFilter", "pageSize"]) {
+        el(id).addEventListener("input", () => { state.page = 1; render(); });
+      }
+      document.querySelectorAll("th.sortable").forEach(th => th.addEventListener("click", () => {
+        const key = th.dataset.sort;
+        if (state.sortKey === key) state.sortDir = state.sortDir === "asc" ? "desc" : "asc";
+        else { state.sortKey = key; state.sortDir = "desc"; }
+        render(false);
+      }));
+      el("prevPage").addEventListener("click", () => { state.page--; render(false); });
+      el("nextPage").addEventListener("click", () => { state.page++; render(false); });
+      el("copyBtn").addEventListener("click", async () => {
+        await navigator.clipboard.writeText(toCsv(exportMatrix(true)));
+        el("statusLine").textContent = "表示中データをクリップボードへコピーしました。";
+        el("progressWrap").style.display = "block";
+      });
+      el("csvBtn").addEventListener("click", () => {
+        download(`cve-risk-${stamp()}.csv`, new Blob(["\ufeff" + toCsv(exportMatrix(true))], { type: "text/csv;charset=utf-8" }));
+      });
+      el("jsonBtn").addEventListener("click", () => {
+        download(`cve-risk-${stamp()}.json`, new Blob([JSON.stringify(exportRows(), null, 2)], { type: "application/json" }));
+      });
+      el("xlsxBtn").addEventListener("click", () => {
+        XLSX.writeFile(buildWorkbook(), `cve-risk-${stamp()}.xlsx`);
+      });
+    }
+
+    function stamp() {
+      return new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19);
+    }
+
+    document.documentElement.dataset.theme = localStorage.getItem("cve-workbench-theme") || "light";
+    bind();
+    render();
+  </script>
+</body>
+</html>
