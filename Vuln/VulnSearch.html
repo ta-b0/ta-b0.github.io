@@ -149,11 +149,10 @@
       gap: 10px;
       margin: 16px 0;
     }
-    .panel {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: var(--radius);
-      box-shadow: var(--shadow);
+    .stats-desc {
+      max-width: 460px;
+      white-space: normal;
+      word-break: break-word;
     }
     .stat {
       background: var(--surface);
@@ -374,7 +373,7 @@
               <th class="sortable" data-sort="cve">ID</th>
               <th>Vender</th>
               <th>Product</th>
-              <th>VulnerabilityType</th>
+              <th>VulnerabilityType (CWE)</th>
               <th class="sortable" data-sort="cvssScore">Score</th>
               <th class="sortable" data-sort="severityRank">Severity</th>
               <th>Version</th>
@@ -479,11 +478,7 @@
         ssvcAutomatable: "",
         ssvcTechnicalImpact: "",
         ssvcRaw: "",
-        errors: [],
-        nvdStatus: "none",
-        epssStatus: "none",
-        kevStatus: "none",
-        ssvcStatus: "none"
+        errors: []
       };
     }
 
@@ -583,9 +578,8 @@
       row.vulnerabilityTypes = classifyVulnerabilityTypes(row.cwe, row.description);
       row.cpe = collectCpes(cve.configurations);
       const parsed = row.cpe.map(parseCpe23);
-      
-      const mitre = nvdItem || {};
-      const aff=((mitre.containers?.cna?.affected)||[]).concat(...((mitre.containers?.adp||[]).map(a=>a.affected||[])));
+      // prefer MITRE affected
+      const aff=((nvdItem.containers?.cna?.affected)||[]).concat(...((nvdItem.containers?.adp||[]).map(a=>a.affected||[])));
       row.vendors=[...new Set((aff.map(a=>a.vendor).filter(Boolean).length?aff.map(a=>a.vendor):parsed.map(p=>p.vendor)).filter(Boolean))];
       row.products=[...new Set((aff.map(a=>a.product).filter(Boolean).length?aff.map(a=>a.product):parsed.map(p=>p.product)).filter(Boolean))];
       if (hasNvdKevFields(cve)) mergeKev(row, nvdCisaToKev(cve), "NVD CISA KEV fields");
@@ -677,14 +671,9 @@
         try {
           const json = await fetchJson(`${API.nvd}?cveId=${encodeURIComponent(row.cve)}`);
           const item = json.vulnerabilities?.[0];
-          if (item) {
-            mergeNvd(row, item);
-            row.nvdStatus = "success";
-          } else {
-            row.nvdStatus = "not_found";
-          }
+          if (item) mergeNvd(row, item);
+          else row.errors.push("NVD: not found");
         } catch (err) {
-          row.nvdStatus = "error";
           row.errors.push(`NVD: ${err.message}`);
         }
         if (delay) await sleep(delay);
@@ -704,19 +693,12 @@
           const map = new Map((json.data || []).map(d => [normalizeCve(d.cve), d]));
           for (const row of batch) {
             const d = map.get(row.cve);
-            if (d) {
-              row.epss = Number(d.epss);
-              row.percentile = Number(d.percentile);
-              row.epssStatus = "success";
-            } else {
-              row.epssStatus = "not_found";
-            }
+            if (!d) continue;
+            row.epss = Number(d.epss);
+            row.percentile = Number(d.percentile);
           }
         } catch (err) {
-          for (const row of batch) {
-            row.epssStatus = "error";
-            row.errors.push(`EPSS: ${err.message}`);
-          }
+          for (const row of batch) row.errors.push(`EPSS: ${err.message}`);
         }
         progress(null, batch.length);
       }
@@ -724,7 +706,6 @@
 
     async function loadKev(rows, progress) {
       progress("CISA KEV JSON取得中");
-      for (const r of rows) r.kevStatus = "not_found";
       const unmatched = new Set(rows.map(r => r.cve));
       try {
         const json = await fetchJson(cacheBust(API.kev), { cache: "no-store" });
@@ -733,12 +714,10 @@
           const v = map.get(row.cve);
           if (!v) continue;
           mergeKev(row, v, "CISA KEV JSON");
-          row.kevStatus = "success";
           unmatched.delete(row.cve);
         }
       } catch (err) {
         console.warn("KEV JSON unavailable", err);
-        for (const r of rows) if (unmatched.has(r.cve)) r.kevStatus = "error";
       }
 
       if (unmatched.size) {
@@ -751,12 +730,10 @@
             const v = map.get(row.cve);
             if (!v) continue;
             mergeKev(row, v, "CISA KEV CSV");
-            row.kevStatus = "success";
             unmatched.delete(row.cve);
           }
         } catch (err) {
           console.warn("KEV CSV unavailable", err);
-          for (const r of rows) if (unmatched.has(r.cve) && r.kevStatus !== "success") r.kevStatus = "error";
         }
       }
 
@@ -795,14 +772,8 @@
         try {
           const json = await fetchJson(`${API.nvd}?cveId=${encodeURIComponent(row.cve)}`);
           const cve = json.vulnerabilities?.[0]?.cve;
-          if (hasNvdKevFields(cve)) {
-            mergeKev(row, nvdCisaToKev(cve), "NVD CISA KEV fields");
-            row.kevStatus = "success";
-          } else {
-            row.kevStatus = "not_found";
-          }
+          if (hasNvdKevFields(cve)) mergeKev(row, nvdCisaToKev(cve), "NVD CISA KEV fields");
         } catch (err) {
-          row.kevStatus = "error";
           row.errors.push(`KEV via NVD: ${err.message}`);
         }
         if (delay) await sleep(delay);
@@ -821,12 +792,8 @@
           const html = await fetchText(cacheBust(url), { cache: "no-store" }, 1);
           if (catalogHtmlHasCveMatch(html, row.cve)) {
             mergeKev(row, { cveID: row.cve, notes: "CISA KEV catalog page match" }, "CISA KEV catalog page");
-            row.kevStatus = "success";
-          } else {
-            row.kevStatus = "not_found";
           }
         } catch (err) {
-          row.kevStatus = "error";
           console.warn(`KEV catalog unavailable for ${row.cve}`, err);
         }
         if (delay) await sleep(delay);
@@ -943,13 +910,7 @@
         try {
           const json = await fetchJson(`${API.cve}${encodeURIComponent(row.cve)}`);
           mergeSsvc(row, json);
-          if (row.ssvcDecision || row.ssvcExploitation || row.ssvcAutomatable || row.ssvcTechnicalImpact) {
-            row.ssvcStatus = "success";
-          } else {
-            row.ssvcStatus = "not_found";
-          }
         } catch (err) {
-          row.ssvcStatus = "error";
           row.errors.push(`SSVC: ${err.message}`);
         }
         if (delay) await sleep(delay);
@@ -1094,63 +1055,46 @@
     }
 
     function rowHtml(r) {
-      const eClass = r.epssStatus === "error" ? "error" : (r.epss == null ? "" : r.epss >= .5 ? "epss-hot" : r.epss >= .1 ? "epss-warm" : r.epss >= .01 ? "epss-mid" : "epss-low");
+      const epssClass = r.epss == null ? "" : r.epss >= .5 ? "epss-hot" : r.epss >= .1 ? "epss-warm" : r.epss >= .01 ? "epss-mid" : "epss-low";
+      
+      // Vulnerability Type に CWE を併記する処理
+      const vTypes = (r.vulnerabilityTypes || []).filter(Boolean).map(v => `<div>${esc(v)}</div>`).join("");
+      const cweInfo = (r.cwe || []).length ? `<div class="small" style="color:var(--muted); margin-top:2px;">(${esc(r.cwe.join(', '))})</div>` : "";
+      const vulnerabilityTypeCell = `<td>${vTypes}${cweInfo}</td>`;
 
-      const cvssScoreDisp = r.nvdStatus === "error" ? '<span class="error">Error</span>' : (r.cvssScore !== "" ? Number(r.cvssScore).toFixed(1) : "-");
-      const severityDisp = r.nvdStatus === "error" ? '<span class="error">Error</span>' : (r.severity && r.severity !== "UNKNOWN" ? `<span class="pill sev-${escAttr(r.severity)}">${esc(r.severity)}</span>` : "-");
-      const cvssVerDisp = r.nvdStatus === "error" ? '<span class="error">Error</span>' : (r.cvssVersion || "-");
-      const vectorDisp = r.nvdStatus === "error" ? '<span class="error">Error</span>' : (r.vector ? esc(r.vector) : "-");
-      const attackVectorDisp = r.nvdStatus === "error" ? '<span class="error">Error</span>' : (r.attackVector || "-");
-      const attackComplexityDisp = r.nvdStatus === "error" ? '<span class="error">Error</span>' : (r.attackComplexity || "-");
-
-      const epssScoreDisp = r.epssStatus === "error" ? '<span class="error">Error</span>' : (r.epss != null ? `${(r.epss * 100).toFixed(2)}%` : "-");
-      const percentileDisp = r.epssStatus === "error" ? '<span class="error">Error</span>' : (r.percentile != null ? `${(r.percentile * 100).toFixed(2)}%` : "-");
-
-      const kevDisp = r.kevStatus === "error" ? '<span class="error">Error</span>' : (r.kev ? "<span class='pill sev-CRITICAL'>KEV</span>" : "-");
-      const kevDateDisp = r.kevStatus === "error" ? '<span class="error">Error</span>' : (r.kevDateAdded || "-");
-      const kevDueDisp = r.kevStatus === "error" ? '<span class="error">Error</span>' : (r.kevDueDate || "-");
-      const kevRansomDisp = r.kevStatus === "error" ? '<span class="error">Error</span>' : (r.kevRansomware || "-");
-      const kevActionDisp = r.kevStatus === "error" ? '<span class="error">Error</span>' : (r.kevRequiredAction || "-");
-      const kevNotesDisp = r.kevStatus === "error" ? '<span class="error">Error</span>' : (r.kevNotes || "-");
-
-      const ssvcDecisionDisp = r.ssvcStatus === "error" ? '<span class="error">Error</span>' : (r.ssvcDecision || "-");
-      const ssvcExploitDisp = r.ssvcStatus === "error" ? '<span class="error">Error</span>' : (r.ssvcExploitation || "-");
-      const ssvcAutoDisp = r.ssvcStatus === "error" ? '<span class="error">Error</span>' : (r.ssvcAutomatable || "-");
-      const ssvcImpactDisp = r.ssvcStatus === "error" ? '<span class="error">Error</span>' : (r.ssvcTechnicalImpact || "-");
-
-      const vendorsDisp = r.nvdStatus === "error" ? '<span class="error">Error</span>' : (r.vendors.length ? fullList(r.vendors) : "-");
-      const productsDisp = r.nvdStatus === "error" ? '<span class="error">Error</span>' : (r.products.length ? fullList(r.products) : "-");
-      const typesDisp = r.nvdStatus === "error" ? '<span class="error">Error</span>' : (r.vulnerabilityTypes.length ? fullList(r.vulnerabilityTypes) : "-");
-      const descDisp = r.nvdStatus === "error" ? '<span class="error">Error</span>' : (r.description ? esc(shorten(r.description, 180)) : "-");
-      const pubDisp = r.nvdStatus === "error" ? '<span class="error">Error</span>' : (r.published ? shortDate(r.published) : "-");
-      const modDisp = r.nvdStatus === "error" ? '<span class="error">Error</span>' : (r.lastModified ? shortDate(r.lastModified) : "-");
+      // Description用の折りたたみ処理関数
+      const formatDescription = (desc) => {
+        if (!desc) return "";
+        if (desc.length <= 120) return esc(desc);
+        return `<details><summary>${esc(desc.slice(0, 120))}…</summary><div style="white-space: normal; margin-top: 4px; max-width: 460px;">${esc(desc)}</div></details>`;
+      };
 
       return `<tr class="${r.kev ? "kev-row" : ""}">
         <td class="mono"><strong>${esc(r.cve)}</strong><br><span class="small">${links(r)}</span></td>
-        <td>${vendorsDisp}</td>
-        <td>${productsDisp}</td>
-        <td>${typesDisp}</td>
-        <td>${cvssScoreDisp}</td>
-        <td>${severityDisp}</td>
-        <td>${cvssVerDisp}</td>
-        <td class="mono clip" title="${escAttr(r.vector || '')}">${vectorDisp}</td>
-        <td>${attackVectorDisp}</td>
-        <td>${attackComplexityDisp}</td>
-        <td class="${eClass}">${epssScoreDisp}</td>
-        <td class="${eClass}">${percentileDisp}</td>
-        <td>${kevDisp}</td>
-        <td>${kevDateDisp}</td>
-        <td>${kevDueDisp}</td>
-        <td>${kevRansomDisp}</td>
-        <td class="desc">${kevActionDisp}</td>
-        <td class="clip" title="${escAttr(r.kevNotes || '')}">${kevNotesDisp}</td>
-        <td>${ssvcDecisionDisp}</td>
-        <td>${ssvcExploitDisp}</td>
-        <td>${ssvcAutoDisp}</td>
-        <td>${ssvcImpactDisp}</td>
-        <td>${pubDisp}</td>
-        <td>${modDisp}</td>
-        <td class="clip" title="${escAttr(r.description || '')}">${descDisp}</td>
+        <td>${fullList(r.vendors)}</td>
+        <td>${fullList(r.products)}</td>
+        ${vulnerabilityTypeCell}
+        <td>${fmtScore(r.cvssScore)}</td>
+        <td>${severityPill(r.severity)}</td>
+        <td>${esc(r.cvssVersion)}</td>
+        <td class="mono" style="word-break: break-all; min-width: 200px;">${esc(r.vector)}</td>
+        <td>${esc(r.attackVector)}</td>
+        <td>${esc(r.attackComplexity)}</td>
+        <td class="${epssClass}">${fmtPct(r.epss)}</td>
+        <td class="${epssClass}">${fmtPct(r.percentile)}</td>
+        <td>${r.kev ? "<span class='pill sev-CRITICAL'>KEV</span>" : ""}</td>
+        <td>${esc(r.kevDateAdded)}</td>
+        <td>${esc(r.kevDueDate)}</td>
+        <td>${esc(r.kevRansomware)}</td>
+        <td class="desc">${esc(r.kevRequiredAction)}</td>
+        <td class="clip" title="${escAttr(r.kevNotes)}">${esc(r.kevNotes)}</td>
+        <td>${esc(r.ssvcDecision)}</td>
+        <td>${esc(r.ssvcExploitation)}</td>
+        <td>${esc(r.ssvcAutomatable)}</td>
+        <td>${esc(r.ssvcTechnicalImpact)}</td>
+        <td>${shortDate(r.published)}</td>
+        <td>${shortDate(r.lastModified)}</td>
+        <td style="max-width: 480px; white-space: normal;">${formatDescription(r.description)}</td>
         <td class="error">${detailsList(r.errors)}</td>
       </tr>`;
     }
@@ -1276,30 +1220,30 @@
     function exportRows() {
       return state.filtered.map(r => ({
         ID: r.cve,
-        Vender: r.nvdStatus === "error" ? "Error" : (r.vendors.join("; ") || "-"),
-        Product: r.nvdStatus === "error" ? "Error" : (r.products.join("; ") || "-"),
-        VulnerabilityType: r.nvdStatus === "error" ? "Error" : (r.vulnerabilityTypes.join("; ") || "-"),
-        CVSSScore: r.nvdStatus === "error" ? "Error" : (r.cvssScore !== "" ? r.cvssScore : "-"),
-        Severity: r.nvdStatus === "error" ? "Error" : (r.severity || "-"),
-        Version: r.nvdStatus === "error" ? "Error" : (r.cvssVersion || "-"),
-        Vector: r.nvdStatus === "error" ? "Error" : (r.vector || "-"),
-        AttackVector: r.nvdStatus === "error" ? "Error" : (r.attackVector || "-"),
-        AttackComplexity: r.nvdStatus === "error" ? "Error" : (r.attackComplexity || "-"),
-        EPSSScore: r.epssStatus === "error" ? "Error" : (r.epss != null ? r.epss : "-"),
-        Percentile: r.epssStatus === "error" ? "Error" : (r.percentile != null ? r.percentile : "-"),
-        KEV: r.kevStatus === "error" ? "Error" : (r.kev ? "Yes" : "No"),
-        DateAdded: r.kevStatus === "error" ? "Error" : (r.kevDateAdded || "-"),
-        DueDate: r.kevStatus === "error" ? "Error" : (r.kevDueDate || "-"),
-        KnownRansomwareCampaignUse: r.kevStatus === "error" ? "Error" : (r.kevRansomware || "-"),
-        RequiredAction: r.kevStatus === "error" ? "Error" : (r.kevRequiredAction || "-"),
-        Notes: r.kevStatus === "error" ? "Error" : (r.kevNotes || "-"),
-        Decision: r.ssvcStatus === "error" ? "Error" : (r.ssvcDecision || "-"),
-        Exploitation: r.ssvcStatus === "error" ? "Error" : (r.ssvcExploitation || "-"),
-        Automatable: r.ssvcStatus === "error" ? "Error" : (r.ssvcAutomatable || "-"),
-        TechnicalImpact: r.ssvcStatus === "error" ? "Error" : (r.ssvcTechnicalImpact || "-"),
-        Published: r.nvdStatus === "error" ? "Error" : (r.published || "-"),
-        LastModified: r.nvdStatus === "error" ? "Error" : (r.lastModified || "-"),
-        Description: r.nvdStatus === "error" ? "Error" : (shorten(r.description, 180) || "-"),
+        Vender: r.vendors.join("; "),
+        Product: r.products.join("; "),
+        VulnerabilityType: r.vulnerabilityTypes.join("; ") + (r.cwe.length ? ` (${r.cwe.join(", ")})` : ""),
+        CVSSScore: r.cvssScore,
+        Severity: r.severity,
+        Version: r.cvssVersion,
+        Vector: r.vector,
+        AttackVector: r.attackVector,
+        AttackComplexity: r.attackComplexity,
+        EPSSScore: r.epss,
+        Percentile: r.percentile,
+        KEV: r.kev ? "Yes" : "No",
+        DateAdded: r.kevDateAdded,
+        DueDate: r.kevDueDate,
+        KnownRansomwareCampaignUse: r.kevRansomware,
+        RequiredAction: r.kevRequiredAction,
+        Notes: r.kevNotes,
+        Decision: r.ssvcDecision,
+        Exploitation: r.ssvcExploitation,
+        Automatable: r.ssvcAutomatable,
+        TechnicalImpact: r.ssvcTechnicalImpact,
+        Published: r.published,
+        LastModified: r.lastModified,
+        Description: r.description,
         Errors: r.errors.join("; ")
       }));
     }
