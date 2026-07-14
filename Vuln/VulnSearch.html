@@ -279,7 +279,7 @@
 
     <section class="panel input-panel">
       <label for="inputText">入力テキスト</label>
-      <textarea id="inputText" spellcheck="false" placeholder="例: CVE-2022-27225, CVE-2022-27223, CVE-2022-27218"></textarea>
+      <textarea id="inputText" spellcheck="false" placeholder="例: CVE-20XX-YYYYY, CVE-20XX-YYYYY, CVE-20XX-YYYYY"></textarea>
       <div class="toolbar">
         <div class="subtoolbar">
           <button id="runBtn" class="primary" type="button">▶ 解析開始</button>
@@ -1291,7 +1291,7 @@
     function bind() {
       el("runBtn").addEventListener("click", run);
       el("sampleBtn").addEventListener("click", () => {
-        el("inputText").value = "CVE-2022-27225, CVE-2022-27223, CVE-2022-27218\nCVE-2021-44228 CVE-2023-34362 CVE-2024-3094";
+        el("inputText").value = "CVE-2024-4577, CVE-2024-55591, CVE-2025-20393, \nCVE-2025-42599, CVE-2026-31431, CVE-2026-50751";
       });
       el("clearBtn").addEventListener("click", () => {
         el("inputText").value = "";
